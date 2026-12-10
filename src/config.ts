@@ -293,6 +293,10 @@ export const wedding = {
             type: "gallery",
         },
 
+        /* =====================================
+           WEDDING GIFT
+        ===================================== */
+
         {
             id: "gift",
 
@@ -352,37 +356,57 @@ export const wedding = {
         items: [
             {
                 id: "home",
+
                 label: "Home",
+
                 icon: "home",
             },
+
             {
                 id: "couple",
+
                 label: "Couple",
+
                 icon: "couple",
             },
+
             {
                 id: "event",
+
                 label: "Event",
+
                 icon: "event",
             },
+
             {
                 id: "location",
+
                 label: "Map",
+
                 icon: "location",
             },
+
             {
                 id: "gallery",
+
                 label: "Gallery",
+
                 icon: "gallery",
             },
+
             {
                 id: "gift",
+
                 label: "Gift",
+
                 icon: "gift",
             },
+
             {
                 id: "rsvp",
+
                 label: "RSVP",
+
                 icon: "rsvp",
             },
         ] as NavigationItem[],
@@ -396,11 +420,17 @@ export const wedding = {
 
     /* =====================================
        BANK ACCOUNTS
-
-       Isi setelah data rekening tersedia.
     ===================================== */
 
-    accounts: [] as BankAccount[],
+    accounts: [
+        {
+            bank: "BCA DIGITAL",
+
+            number: "005376762866",
+
+            name: "GHEA FAKHRANA",
+        },
+    ] as BankAccount[],
 
     /* =====================================
        WEDDING GIFT
@@ -412,11 +442,12 @@ export const wedding = {
         description:
             "Doa restu Anda merupakan hadiah terindah bagi kami. Bagi yang ingin berbagi tanda kasih, dapat melalui rekening atau alamat berikut:",
 
-        address: "",
+        address:
+            "Harmony Regency Wetan, Jalan Puri, Ciporang, Kuningan (No. 1), Kabupaten Kuningan, Jawa Barat, Indonesia 45513.",
 
-        recipient: "",
+        recipient: "Ghea Fakhrana",
 
-        showAddress: false,
+        showAddress: true,
 
         defaultExpanded: false,
     },
@@ -428,9 +459,8 @@ export const wedding = {
     rsvp: {
         enabled: true,
 
-        // Masukkan URL Google Apps Script
-        // khusus Gea & Andra.
-        apiUrl: "https://script.google.com/macros/s/AKfycbxnSSMpw3mDn52hC9tQC9QzXTUDqSIRm52qzZyj76otDy9OGjXg5WkFmfZXpUBOYsf4/exec",
+        apiUrl:
+            "https://script.google.com/macros/s/AKfycbxnSSMpw3mDn52hC9tQC9QzXTUDqSIRm52qzZyj76otDy9OGjXg5WkFmfZXpUBOYsf4/exec",
 
         title:
             "Konfirmasi Kehadiran dan Ucapan Doa",
