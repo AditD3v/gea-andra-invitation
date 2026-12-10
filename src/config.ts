@@ -334,7 +334,7 @@ export const wedding = {
         description: "",
 
         images: Array.from(
-            { length: 10 },
+            { length: 12 },
             (_, index) =>
                 `/assets/images/gallery/gallery-${String(
                     index + 1
