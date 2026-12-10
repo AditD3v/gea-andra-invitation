@@ -1,6 +1,7 @@
 import {
     useCallback,
     useEffect,
+    useRef,
     useState,
     type FormEvent,
 } from "react";
@@ -22,95 +23,175 @@ import {
     type RsvpItem,
 } from "../services/rsvp.service";
 
+/* =====================================
+   TYPES
+===================================== */
+
 type RsvpProps = {
     id: string;
+
     guest: string;
+
     background?: string;
 };
+
+/* =====================================
+   RSVP COMPONENT
+===================================== */
 
 export default function Rsvp({
     id,
     guest,
     background,
 }: RsvpProps) {
-    const configured =
-        Boolean(wedding.rsvp.apiUrl.trim());
 
-    const [name, setName] = useState(
-        guest === wedding.opening.defaultGuest
-            ? ""
-            : guest
-    );
+    /* =====================================
+       CONFIGURATION
+    ===================================== */
+
+    const configured =
+        Boolean(
+            wedding.rsvp.apiUrl.trim()
+        );
+
+    const maxGuests =
+        wedding.rsvp.maxGuests;
+
+    /* =====================================
+       FORM STATE
+    ===================================== */
+
+    const [name, setName] =
+        useState<string>(
+            guest === wedding.opening.defaultGuest
+                ? ""
+                : guest
+        );
 
     const [attendance, setAttendance] =
         useState<Attendance>("Hadir");
 
     const [guests, setGuests] =
-        useState(1);
+        useState<number>(1);
 
     const [message, setMessage] =
-        useState("");
+        useState<string>("");
+
+    /* =====================================
+       WISHES STATE
+    ===================================== */
 
     const [wishes, setWishes] =
         useState<RsvpItem[]>([]);
 
     const [loading, setLoading] =
-        useState(false);
+        useState<boolean>(false);
 
     const [submitting, setSubmitting] =
-        useState(false);
+        useState<boolean>(false);
 
     const [success, setSuccess] =
-        useState("");
+        useState<string>("");
 
     const [error, setError] =
-        useState("");
+        useState<string>("");
 
     const [wishesError, setWishesError] =
-        useState("");
+        useState<string>("");
+
+    /* =====================================
+       REQUEST LOCK
+    ===================================== */
+
+    const submitLock =
+        useRef<boolean>(false);
+
+    const requestVersion =
+        useRef<number>(0);
 
     /* =====================================
        LOAD WISHES
     ===================================== */
 
-    const loadWishes = useCallback(async () => {
-        if (!configured) return;
+    const loadWishes = useCallback(
+        async () => {
+            if (!configured) return;
 
-        setLoading(true);
+            const version =
+                ++requestVersion.current;
 
-        setWishesError("");
+            setLoading(true);
 
-        try {
-            const result = await getWishes();
+            setWishesError("");
 
-            setWishes(
-                result.filter(
-                    (item) => item.message?.trim()
-                )
-            );
-        } catch (error) {
-            console.error(error);
+            try {
+                const result =
+                    await getWishes();
 
-            setWishesError(
-                "Ucapan belum dapat dimuat."
-            );
-        } finally {
-            setLoading(false);
-        }
-    }, [configured]);
+                if (
+                    version !== requestVersion.current
+                ) {
+                    return;
+                }
+
+                setWishes(
+                    result.filter(
+                        (item) =>
+                            Boolean(
+                                item.message?.trim()
+                            )
+                    )
+                );
+
+            } catch (error) {
+                console.error(
+                    "Load wishes error:",
+                    error
+                );
+
+                if (
+                    version === requestVersion.current
+                ) {
+                    setWishesError(
+                        "Ucapan belum dapat dimuat."
+                    );
+                }
+
+            } finally {
+                if (
+                    version === requestVersion.current
+                ) {
+                    setLoading(false);
+                }
+            }
+        },
+        [configured]
+    );
+
+    /* =====================================
+       INITIAL LOAD
+    ===================================== */
 
     useEffect(() => {
         void loadWishes();
+
+        return () => {
+            requestVersion.current++;
+        };
     }, [loadWishes]);
 
     /* =====================================
-       ATTENDANCE
+       ATTENDANCE HANDLER
     ===================================== */
 
     function handleAttendance(
         value: Attendance
     ) {
         setAttendance(value);
+
+        setError("");
+
+        setSuccess("");
 
         setGuests(
             value === "Tidak Hadir"
@@ -120,7 +201,38 @@ export default function Rsvp({
     }
 
     /* =====================================
-       SUBMIT FORM
+       GUEST COUNT HANDLER
+    ===================================== */
+
+    function handleGuests(
+        value: string
+    ) {
+        const count =
+            Number(value);
+
+        if (
+            attendance === "Tidak Hadir"
+        ) {
+            setGuests(0);
+
+            return;
+        }
+
+        if (
+            Number.isInteger(count) &&
+            count >= 1 &&
+            count <= maxGuests
+        ) {
+            setGuests(count);
+
+            setError("");
+
+            setSuccess("");
+        }
+    }
+
+    /* =====================================
+       SUBMIT RSVP FORM
     ===================================== */
 
     async function handleSubmit(
@@ -128,9 +240,17 @@ export default function Rsvp({
     ) {
         event.preventDefault();
 
+        if (submitLock.current) {
+            return;
+        }
+
         setError("");
 
         setSuccess("");
+
+        /* =====================================
+           VALIDATE CONFIGURATION
+        ===================================== */
 
         if (!configured) {
             setError(
@@ -140,42 +260,90 @@ export default function Rsvp({
             return;
         }
 
-        if (!name.trim()) {
-            setError("Nama wajib diisi.");
+        /* =====================================
+           VALIDATE NAME
+        ===================================== */
 
-            return;
-        }
+        const normalizedName =
+            name.trim();
 
-        if (
-            attendance === "Hadir" &&
-            (
-                !Number.isInteger(guests) ||
-                guests < 1 ||
-                guests > wedding.rsvp.maxGuests
-            )
-        ) {
+        if (!normalizedName) {
             setError(
-                `Jumlah tamu maksimal ${wedding.rsvp.maxGuests} orang.`
+                "Nama wajib diisi."
             );
 
             return;
         }
 
+        /* =====================================
+           VALIDATE ATTENDANCE
+        ===================================== */
+
+        if (
+            attendance !== "Hadir" &&
+            attendance !== "Tidak Hadir"
+        ) {
+            setError(
+                "Status kehadiran tidak valid."
+            );
+
+            return;
+        }
+
+        /* =====================================
+           NORMALIZE GUEST COUNT
+        ===================================== */
+
+        const normalizedGuests =
+            attendance === "Tidak Hadir"
+                ? 0
+                : Number(guests);
+
+        /* =====================================
+           VALIDATE GUEST COUNT
+        ===================================== */
+
+        if (
+            attendance === "Hadir" &&
+            (
+                !Number.isInteger(normalizedGuests) ||
+                normalizedGuests < 1 ||
+                normalizedGuests > maxGuests
+            )
+        ) {
+            setError(
+                `Jumlah tamu harus antara 1 sampai ${maxGuests} orang.`
+            );
+
+            return;
+        }
+
+        /* =====================================
+           LOCK SUBMISSION
+        ===================================== */
+
+        submitLock.current = true;
+
         setSubmitting(true);
 
         try {
+            /* =====================================
+               SEND RSVP
+            ===================================== */
+
             await submitRsvp({
-                name: name.trim(),
+                name: normalizedName,
 
                 attendance,
 
-                guests:
-                    attendance === "Tidak Hadir"
-                        ? 0
-                        : guests,
+                guests: normalizedGuests,
 
                 message: message.trim(),
             });
+
+            /* =====================================
+               SUCCESS MESSAGE
+            ===================================== */
 
             setSuccess(
                 "Konfirmasi berhasil dikirim."
@@ -183,17 +351,34 @@ export default function Rsvp({
 
             setMessage("");
 
+            /* =====================================
+               REFRESH WISHES
+            ===================================== */
+
             await loadWishes();
+
         } catch (error) {
-            console.error(error);
+            console.error(
+                "Submit RSVP error:",
+                error
+            );
 
             setError(
-                "Pengiriman belum dapat dikonfirmasi. Silakan cek kembali sebelum mencoba lagi."
+                error instanceof Error
+                    ? error.message
+                    : "Pengiriman belum dapat dikonfirmasi. Silakan cek kembali sebelum mencoba lagi."
             );
+
         } finally {
+            submitLock.current = false;
+
             setSubmitting(false);
         }
     }
+
+    /* =====================================
+       RENDER
+    ===================================== */
 
     return (
         <section
@@ -209,8 +394,13 @@ export default function Rsvp({
             }
         >
             <div className="section-inner reveal-content">
+
+                {/* =====================================
+                    SECTION HEADING
+                ===================================== */}
+
                 <h2 className="section-title">
-                    RSVP & Wishes
+                    RSVP &amp; Wishes
                 </h2>
 
                 <p className="section-description">
@@ -223,30 +413,51 @@ export default function Rsvp({
                     </p>
                 )}
 
+                {/* =====================================
+                    RSVP FORM
+                ===================================== */}
+
                 <form
                     className="rsvp-form"
                     onSubmit={handleSubmit}
                 >
+
+                    {/* =====================================
+                        GUEST NAME
+                    ===================================== */}
+
                     <label>
                         Nama
 
                         <input
                             type="text"
                             value={name}
-                            onChange={(event) =>
-                                setName(event.target.value)
-                            }
+                            disabled={submitting}
+                            onChange={(event) => {
+                                setName(
+                                    event.target.value
+                                );
+
+                                setError("");
+
+                                setSuccess("");
+                            }}
                             placeholder="Nama lengkap"
                             maxLength={120}
                             required
                         />
                     </label>
 
+                    {/* =====================================
+                        ATTENDANCE
+                    ===================================== */}
+
                     <label>
                         Konfirmasi Kehadiran
 
                         <select
                             value={attendance}
+                            disabled={submitting}
                             onChange={(event) =>
                                 handleAttendance(
                                     event.target.value as Attendance
@@ -263,34 +474,38 @@ export default function Rsvp({
                         </select>
                     </label>
 
+                    {/* =====================================
+                        GUEST COUNT
+                    ===================================== */}
+
                     <label>
                         Jumlah Tamu
 
                         <select
-                            value={guests}
+                            value={String(guests)}
                             disabled={
+                                submitting ||
                                 attendance === "Tidak Hadir"
                             }
                             onChange={(event) =>
-                                setGuests(
-                                    Number(event.target.value)
+                                handleGuests(
+                                    event.target.value
                                 )
                             }
                         >
                             {attendance === "Tidak Hadir" ? (
-                                <option value={0}>
+                                <option value="0">
                                     0
                                 </option>
                             ) : (
                                 Array.from(
                                     {
-                                        length:
-                                            wedding.rsvp.maxGuests,
+                                        length: maxGuests,
                                     },
                                     (_, index) => (
                                         <option
                                             key={index + 1}
-                                            value={index + 1}
+                                            value={String(index + 1)}
                                         >
                                             {index + 1}
                                         </option>
@@ -300,25 +515,41 @@ export default function Rsvp({
                         </select>
                     </label>
 
+                    {/* =====================================
+                        GUEST MESSAGE
+                    ===================================== */}
+
                     <label>
                         Ucapan Doa
 
                         <textarea
                             value={message}
-                            onChange={(event) =>
-                                setMessage(event.target.value)
-                            }
+                            disabled={submitting}
+                            onChange={(event) => {
+                                setMessage(
+                                    event.target.value
+                                );
+
+                                setError("");
+
+                                setSuccess("");
+                            }}
                             placeholder="Tulis ucapan atau doa..."
                             rows={4}
                             maxLength={1000}
                         />
                     </label>
 
+                    {/* =====================================
+                        SUBMIT BUTTON
+                    ===================================== */}
+
                     <button
                         type="submit"
                         className="wedding-button rsvp-submit"
                         disabled={
-                            submitting || !configured
+                            submitting ||
+                            !configured
                         }
                     >
                         {submitting ? (
@@ -335,6 +566,10 @@ export default function Rsvp({
                             : wedding.rsvp.submitText}
                     </button>
 
+                    {/* =====================================
+                        SUCCESS MESSAGE
+                    ===================================== */}
+
                     {success && (
                         <div
                             className="status-success"
@@ -346,6 +581,10 @@ export default function Rsvp({
                         </div>
                     )}
 
+                    {/* =====================================
+                        ERROR MESSAGE
+                    ===================================== */}
+
                     {error && (
                         <div
                             className="status-error"
@@ -354,16 +593,27 @@ export default function Rsvp({
                             {error}
                         </div>
                     )}
+
                 </form>
 
+                {/* =====================================
+                    GUEST WISHES
+                ===================================== */}
+
                 <div className="wishes-section">
+
                     <h3 className="section-title wishes-title">
                         {wedding.rsvp.wishesTitle}
 
                         <MessageCircleHeart size={22} />
                     </h3>
 
+                    {/* =====================================
+                        WISHES TOOLBAR
+                    ===================================== */}
+
                     <div className="wishes-toolbar">
+
                         <span>
                             {wishes.length} Ucapan
                         </span>
@@ -371,32 +621,49 @@ export default function Rsvp({
                         <button
                             type="button"
                             className="copy-button"
-                            onClick={() => void loadWishes()}
+                            onClick={() =>
+                                void loadWishes()
+                            }
                             disabled={
-                                loading || !configured
+                                loading ||
+                                submitting ||
+                                !configured
                             }
                         >
                             <RefreshCw
                                 size={14}
                                 className={
-                                    loading ? "spin" : ""
+                                    loading
+                                        ? "spin"
+                                        : ""
                                 }
                             />
 
                             Refresh
                         </button>
+
                     </div>
+
+                    {/* =====================================
+                        LOADING STATE
+                    ===================================== */}
 
                     {loading && (
                         <div className="wishes-loading">
+
                             <LoaderCircle
                                 size={24}
                                 className="spin"
                             />
 
                             Memuat ucapan tamu...
+
                         </div>
                     )}
+
+                    {/* =====================================
+                        WISHES ERROR
+                    ===================================== */}
 
                     {wishesError && (
                         <p className="status-error">
@@ -404,7 +671,12 @@ export default function Rsvp({
                         </p>
                     )}
 
-                    {!loading &&
+                    {/* =====================================
+                        EMPTY STATE
+                    ===================================== */}
+
+                    {configured &&
+                        !loading &&
                         !wishesError &&
                         wishes.length === 0 && (
                             <p className="empty-wishes">
@@ -412,7 +684,12 @@ export default function Rsvp({
                             </p>
                         )}
 
+                    {/* =====================================
+                        WISHES LIST
+                    ===================================== */}
+
                     <div className="wishes-list">
+
                         {wishes.map((wish, index) => (
                             <article
                                 key={
@@ -420,7 +697,9 @@ export default function Rsvp({
                                 }
                                 className="wish-card"
                             >
+
                                 <div className="wish-header">
+
                                     <strong>
                                         {wish.name}
                                     </strong>
@@ -435,13 +714,20 @@ export default function Rsvp({
                                     >
                                         {wish.attendance}
                                     </span>
+
                                 </div>
 
-                                <p>{wish.message}</p>
+                                <p>
+                                    {wish.message}
+                                </p>
+
                             </article>
                         ))}
+
                     </div>
+
                 </div>
+
             </div>
         </section>
     );
